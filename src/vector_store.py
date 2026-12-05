@@ -72,6 +72,20 @@ class VectorStore:
             for kind, items in self._fallback.items()
         }
 
+    def has_document(self, source: str) -> bool:
+        if self.pg_available:
+            import psycopg
+            with psycopg.connect(**self.pg_config) as conn:
+                return conn.execute(
+                    "SELECT EXISTS (SELECT 1 FROM maintidoc_chunks WHERE source = %s)",
+                    (source,),
+                ).fetchone()[0]
+        return any(
+            item["metadata"]["source"] == source
+            for kind in ("text", "table", "caption")
+            for item in self._fallback.get(kind, [])
+        )
+
     def add_chunks(self, chunks: list[dict[str, Any]], embeddings: np.ndarray) -> None:
         if self.pg_available:
             import psycopg
@@ -149,7 +163,9 @@ class VectorStore:
         })
         self._save_fallback()
 
-    def search_text(self, query_embedding: np.ndarray, k: int = 6) -> list[dict[str, Any]]:
+    def search_text(
+        self, query_embedding: np.ndarray, k: int = 6, source: str | None = None,
+    ) -> list[dict[str, Any]]:
         if self.pg_available:
             import psycopg
             vector = "[" + ",".join(str(float(v)) for v in query_embedding) + "]"
@@ -159,10 +175,11 @@ class VectorStore:
                     SELECT id, source, page, kind, content, metadata,
                            1 - (embedding <=> %s::vector) AS score
                     FROM maintidoc_chunks
+                    WHERE (%s::text IS NULL OR source = %s)
                     ORDER BY embedding <=> %s::vector
                     LIMIT %s
                     """,
-                    (vector, vector, k),
+                    (vector, source, source, vector, k),
                 ).fetchall()
                 return [
                     {
@@ -176,9 +193,11 @@ class VectorStore:
                     }
                     for row in rows
                 ]
-        return self._fallback_search(query_embedding, ["text", "table"], k)
+        return self._fallback_search(query_embedding, ["text", "table", "caption"], k, source)
 
-    def search_images(self, query_embedding: np.ndarray, k: int = 4) -> list[dict[str, Any]]:
+    def search_images(
+        self, query_embedding: np.ndarray, k: int = 4, source: str | None = None,
+    ) -> list[dict[str, Any]]:
         if self.pg_available:
             import psycopg
             vector = "[" + ",".join(str(float(v)) for v in query_embedding) + "]"
@@ -188,10 +207,11 @@ class VectorStore:
                     SELECT id, source, page, image_path, description, metadata,
                            1 - (embedding <=> %s::vector) AS score
                     FROM maintidoc_images
+                    WHERE (%s::text IS NULL OR source = %s)
                     ORDER BY embedding <=> %s::vector
                     LIMIT %s
                     """,
-                    (vector, vector, k),
+                    (vector, source, source, vector, k),
                 ).fetchall()
                 return [
                     {
@@ -205,17 +225,21 @@ class VectorStore:
                     }
                     for row in rows
                 ]
-        return self._fallback_search(query_embedding, ["image"], k)
+        return self._fallback_search(query_embedding, ["image"], k, source)
 
     def _fallback_search(
         self,
         query_embedding: np.ndarray,
         kinds: list[str],
         k: int,
+        source: str | None,
     ) -> list[dict[str, Any]]:
         candidates = []
         for kind in kinds:
-            candidates.extend(self._fallback.get(kind, []))
+            candidates.extend(
+                item for item in self._fallback.get(kind, [])
+                if source is None or item["metadata"]["source"] == source
+            )
         if not candidates:
             return []
         scores = [

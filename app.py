@@ -13,6 +13,7 @@ from src.config import (
     CLIP_MODEL_NAME,
     FALLBACK_DB,
     IMAGE_DIR,
+    OLLAMA_MODEL,
     PG_CONFIG,
     TEXT_MODEL_NAME,
     UPLOAD_DIR,
@@ -50,7 +51,7 @@ with st.sidebar:
         f"- Base vectorielle: **{store.mode}**\n"
         "- Embeddings texte: **all-MiniLM-L6-v2**\n"
         "- Embeddings images: **CLIP**\n"
-        "- Génération: **Ollama / Qwen**"
+        f"- Génération: **Ollama / {OLLAMA_MODEL}**"
     )
     st.divider()
     st.markdown("### Statut")
@@ -70,13 +71,18 @@ with upload_tab:
 
     pdf_path = None
     if uploaded:
+        st.session_state["use_default_pdf"] = False
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         pdf_path = UPLOAD_DIR / uploaded.name
         pdf_path.write_bytes(uploaded.getvalue())
-    elif use_default:
+    elif use_default or st.session_state.get("use_default_pdf"):
         candidate = ROOT / "attention is all you need.pdf"
         if candidate.exists():
             pdf_path = candidate
+            st.session_state["use_default_pdf"] = True
+            if use_default and store.has_document(candidate.name):
+                st.session_state["index_ready"] = True
+                st.session_state["selected_pdf"] = candidate.name
 
     if pdf_path:
         st.success(f"PDF sélectionné: `{pdf_path.name}`")
@@ -86,14 +92,8 @@ with upload_tab:
             extracted = processor.extract(pdf_path)
             chunks = extracted["text"] + extracted["table"]
 
-            store.clear_document(pdf_path.name)
-
-            if chunks:
-                progress.progress(25, text="Création des embeddings texte...")
-                embeddings = models.embed_text([chunk["content"] for chunk in chunks])
-                store.add_chunks(chunks, embeddings)
-
             image_descriptions = []
+            image_vectors = []
             total_images = len(extracted["image"])
             for index, image in enumerate(extracted["image"], start=1):
                 progress.progress(
@@ -102,8 +102,25 @@ with upload_tab:
                 )
                 caption = models.describe_image(image["image_path"])
                 clip_embedding = models.embed_image(image["image_path"])
-                store.add_image(image, clip_embedding, caption)
+                image_vectors.append(clip_embedding)
+                chunks.append({
+                    **image,
+                    "chunk_id": f"{image['chunk_id']}-caption",
+                    "kind": "caption",
+                    "content": caption,
+                })
                 image_descriptions.append((image, caption))
+
+            if chunks:
+                progress.progress(100, text="Création des embeddings texte et indexation...")
+                embeddings = models.embed_text([chunk["content"] for chunk in chunks])
+                store.clear_document(pdf_path.name)
+                store.add_chunks(chunks, embeddings)
+                for (image, caption), vector in zip(image_descriptions, image_vectors):
+                    store.add_image(image, vector, caption)
+            else:
+                st.error("Aucun contenu indexable dans ce PDF.")
+                st.stop()
 
             st.session_state["index_ready"] = True
             st.session_state["selected_pdf"] = pdf_path.name
@@ -137,11 +154,15 @@ with question_tab:
         )
         if st.button("Poser la question", type="primary") and question.strip():
             with st.spinner("Recherche dans les textes, tableaux et images..."):
-                agent = MaintiDocAgent(store, models)
-                if mode == "Agent LangChain":
-                    answer, retrieved = agent.ask_langchain(question)
-                else:
-                    answer, retrieved = agent.ask(question)
+                agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"])
+                try:
+                    if mode == "Agent LangChain":
+                        answer, retrieved = agent.ask_langchain(question)
+                    else:
+                        answer, retrieved = agent.ask(question)
+                except (ConnectionError, TimeoutError) as exc:
+                    st.error(f"Connexion à Ollama impossible pour {OLLAMA_MODEL}. {exc}")
+                    st.stop()
 
             st.subheader("Réponse")
             st.markdown(answer)

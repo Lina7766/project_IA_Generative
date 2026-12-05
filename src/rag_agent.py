@@ -7,15 +7,16 @@ from src.config import OLLAMA_HOST, OLLAMA_MODEL
 
 
 class MaintiDocAgent:
-    def __init__(self, store, models):
+    def __init__(self, store, models, source: str | None = None):
         self.store = store
         self.models = models
+        self.source = source
 
     def retrieve(self, question: str, k: int = 6) -> dict[str, list[dict]]:
         text_vector = self.models.embed_text([question])[0]
         visual_vector = self.models.embed_visual_text(question)
-        text_results = self.store.search_text(text_vector, k=k)
-        image_results = self.store.search_images(visual_vector, k=4)
+        text_results = self.store.search_text(text_vector, k=k, source=self.source)
+        image_results = self.store.search_images(visual_vector, k=4, source=self.source)
         return {"text": text_results, "images": image_results}
 
     def ask(self, question: str) -> tuple[str, dict[str, list[dict]]]:
@@ -46,65 +47,55 @@ class MaintiDocAgent:
         return answer, retrieved
 
     def ask_langchain(self, question: str) -> tuple[str, dict[str, list[dict]]]:
-        try:
-            from langchain.agents import AgentExecutor, create_react_agent
-            from langchain_core.prompts import PromptTemplate
-            from langchain_core.tools import Tool
-            from langchain_community.chat_models import ChatOllama
+        from langchain.agents import create_agent
+        from langchain_core.tools import tool
+        from langchain_ollama import ChatOllama
 
-            def search_document(query: str) -> str:
-                vector = self.models.embed_text([query])[0]
-                results = self.store.search_text(vector, k=6)
-                return json.dumps(results, ensure_ascii=False, default=str)
+        sources = {"text": {}, "images": {}}
 
-            def search_images(query: str) -> str:
-                vector = self.models.embed_visual_text(query)
-                results = self.store.search_images(vector, k=4)
-                return json.dumps(results, ensure_ascii=False, default=str)
+        @tool
+        def search_document(query: str) -> str:
+            """Recherche des passages, tableaux et descriptions d'images dans le PDF."""
+            vector = self.models.embed_text([query])[0]
+            results = self.store.search_text(vector, k=3, source=self.source)
+            sources["text"].update((item["chunk_id"], item) for item in results)
+            return "\n\n".join(
+                f"[{item['source']}, page {item['page']}] ({item['kind']}) {item['content']}"
+                for item in results
+            ) or "Aucun passage trouvé."
 
-            tools = [
-                Tool(
-                    name="search_document",
-                    func=search_document,
-                    description="Recherche du texte et des tableaux pertinents dans les documents indexés.",
-                ),
-                Tool(
-                    name="search_images",
-                    func=search_images,
-                    description="Recherche les photographies, schémas ou images pertinentes dans le PDF.",
-                ),
-            ]
-            prompt = PromptTemplate.from_template(
-                """Tu es MaintiDoc. Utilise les outils pour répondre depuis les sources indexées.
-Ne pilote aucun équipement et ne remplace pas un technicien habilité.
+        @tool
+        def search_images(query: str) -> str:
+            """Recherche des images et schémas dans le PDF avec CLIP."""
+            vector = self.models.embed_visual_text(query)
+            results = self.store.search_images(vector, k=4, source=self.source)
+            sources["images"].update((item["chunk_id"], item) for item in results)
+            return "\n".join(
+                f"[{item['source']}, page {item['page']}] {item.get('description', '')}"
+                for item in results
+            ) or "Aucune image trouvée."
 
-Outils disponibles:
-{tools}
-
-Format de réponse ReAct:
-Question: la question de l'utilisateur
-Thought: raisonnement bref
-Action: nom exact de l'outil
-Action Input: entrée
-Observation: résultat de l'outil
-... (répéter si nécessaire)
-Thought: je peux répondre
-Final Answer: réponse sourcée sous la forme [source, page]
-
-Question: {input}
-{agent_scratchpad}
-
-Nom des outils: {tool_names}"""
-            )
-            llm = ChatOllama(model=OLLAMA_MODEL, base_url=OLLAMA_HOST, temperature=0.1)
-            agent = create_react_agent(llm, tools, prompt)
-            executor = AgentExecutor(agent=agent, tools=tools, max_iterations=4, handle_parsing_errors=True)
-            output = executor.invoke({"input": question})
-            retrieved = self.retrieve(question)
-            return str(output["output"]), retrieved
-        except Exception as exc:
-            answer, retrieved = self.ask(question)
-            return f"{answer}\n\n[Mode de secours LangChain: {type(exc).__name__}]", retrieved
+        llm = ChatOllama(
+            model=OLLAMA_MODEL, base_url=OLLAMA_HOST, temperature=0.1, num_predict=320,
+        )
+        agent = create_agent(
+            llm,
+            tools=[search_document, search_images],
+            system_prompt=(
+                "Tu es MaintiDoc. Appelle au moins un outil de recherche avant de répondre. "
+                "Recherche en anglais si le PDF est en anglais. Réponds dans la langue de "
+                "la question, brièvement et uniquement à partir des résultats. Cite [source, page]. "
+                "Si les sources ne suffisent pas, dis-le clairement."
+            ),
+        )
+        result = agent.invoke(
+            {"messages": [{"role": "user", "content": question}]},
+            config={"recursion_limit": 12},
+        )
+        retrieved = {kind: list(items.values()) for kind, items in sources.items()}
+        if not any(retrieved.values()):
+            return "Aucune source pertinente n’a été retrouvée.", retrieved
+        return result["messages"][-1].text, retrieved
 
     def _generate(self, system_prompt: str, user_prompt: str) -> str:
         payload = json.dumps({

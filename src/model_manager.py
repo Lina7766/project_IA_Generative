@@ -43,6 +43,8 @@ class ModelManager:
         with torch.no_grad():
             inputs = processor(images=Image.open(image_path).convert("RGB"), return_tensors="pt")
             vectors = clip.get_image_features(**inputs)
+            if not isinstance(vectors, torch.Tensor):
+                vectors = vectors.pooler_output
             vectors = vectors / vectors.norm(p=2, dim=-1, keepdim=True)
         return vectors.cpu().numpy()[0].astype(np.float32)
 
@@ -51,8 +53,10 @@ class ModelManager:
 
         clip, processor = self.clip_models()
         with torch.no_grad():
-            inputs = processor(text=[text], return_tensors="pt", padding=True)
+            inputs = processor(text=[text], return_tensors="pt", truncation=True)
             vectors = clip.get_text_features(**inputs)
+            if not isinstance(vectors, torch.Tensor):
+                vectors = vectors.pooler_output
             vectors = vectors / vectors.norm(p=2, dim=-1, keepdim=True)
         return vectors.cpu().numpy()[0].astype(np.float32)
 
