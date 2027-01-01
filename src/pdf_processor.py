@@ -40,7 +40,11 @@ class PDFProcessor:
                     horizontal_strategy="lines", vertical_strategy="text", min_words_vertical=2,
                 ).tables
                 for table_index, table in enumerate(tables, start=1):
-                    rows = [" | ".join(value or "" for value in row) for row in table.extract()]
+                    # Preserve visual rows when a borderless table has merged cells.
+                    layout = visual_page.get_text("text", clip=pymupdf.Rect(table.bbox), sort=True)
+                    rows = layout.splitlines() if layout.strip() else [
+                        " | ".join(value or "" for value in row) for row in table.extract()
+                    ]
                     captions = [
                         block[4].strip() for block in visual_page.get_text("blocks", sort=True)
                         if block[3] <= table.bbox[1] and re.match(r"Table\s+\d+\s*:", block[4])
