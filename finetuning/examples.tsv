@@ -1,0 +1,25 @@
+split	id	passage	question_1	question_2
+train	belt	The belt inspection sheet records frayed edges and surface cracks.	Où consigne-t-on les fissures de la courroie ?	Quelle fiche décrit les bords effilochés de la bande ?
+train	bearing	The bearing log lists the dates of lubrication and the grease batch used.	Quel registre donne la date du graissage des roulements ?	Où est inscrit le lot de graisse utilisé ?
+train	chain	The chain survey records elongation measured during inspection.	Quel relevé contient l'allongement de la chaîne ?	Où retrouver la mesure d'usure des maillons ?
+train	filter	The air filter register records the date each cartridge was replaced.	Où trouve-t-on la dernière date de remplacement du filtre à air ?	Quel registre indique le changement de cartouche ?
+train	seal	The seal inspection card lists the location of fluid seepage.	Quelle fiche repère les suintements au niveau des joints ?	Où est noté l'emplacement de la fuite ?
+train	motor	The motor nameplate identifies the serial number and insulation class.	Où lire le numéro de série du moteur ?	Quel repère donne la classe d'isolation du moteur ?
+train	shaft	The shaft alignment report lists the measured angular offset.	Où est indiqué le décalage angulaire de l'arbre ?	Quel rapport contient les mesures d'alignement ?
+train	pulley	The pulley catalogue gives the groove profile and spare part number.	Quel catalogue donne le profil de gorge de la poulie ?	Où retrouver la référence de la poulie de rechange ?
+train	fan	The fan inspection record describes dust build-up on the blades.	Où est décrit l'encrassement des pales du ventilateur ?	Quel relevé signale un dépôt de poussière sur les ailettes ?
+train	pump	The pump test sheet records the flow measured at the outlet.	Quelle fiche donne le débit mesuré en sortie de pompe ?	Où retrouver le relevé de débit au refoulement ?
+train	hose	The hose tag shows the assembly identifier and the manufacturing date.	Où trouver la date de fabrication du flexible ?	Quelle étiquette identifie l'assemblage du tuyau souple ?
+train	tank	The tank inspection log records sediment found on the bottom.	Quel registre décrit les dépôts au fond de la cuve ?	Où chercher les observations de sédiments dans le réservoir ?
+train	probe	The temperature probe certificate records the calibration date and reference thermometer.	Où retrouver la date d'étalonnage de la sonde ?	Quel certificat identifie le thermomètre de référence ?
+train	wiring	The wiring diagram legend maps terminal labels to connector pins.	Où se trouve la correspondance entre bornes et broches ?	Quelle légende explique les repères du bornier ?
+train	gasket	The gasket drawing gives the outline dimensions and hole spacing.	Sur quel dessin lire l'entraxe des trous du joint plat ?	Où trouver les cotes du contour du joint ?
+train	stock	The spare parts inventory lists the shelf location of each item.	Où retrouver l'emplacement en magasin d'une pièce de rechange ?	Quel inventaire indique le rayon de stockage ?
+test	coupling	The coupling inspection report lists cracks in the flexible insert.	Où sont consignées les fissures de l'élément souple d'accouplement ?	Quel rapport décrit l'état de l'insert entre les deux arbres ?
+test	gear	The gearbox service log records oil changes and the lubricant batch.	Où retrouver le lot d'huile utilisé dans le réducteur ?	Quel registre indique la dernière vidange de la boîte d'engrenages ?
+test	gauge	The pressure gauge certificate identifies the calibration bench and test date.	Quel certificat indique le banc utilisé pour vérifier le manomètre ?	Où est notée la date d'étalonnage de l'indicateur de pression ?
+test	drain	The condensate drain log records the volume of water collected.	Quel journal donne la quantité d'eau évacuée par la purge ?	Où retrouver le volume des condensats recueillis ?
+test	valve	The valve tag identifies the body material and the nominal diameter.	Où lire la matière du corps de la vanne ?	Quelle plaque indique le diamètre nominal du robinet ?
+test	panel	The control panel drawing shows the positions of the indicator lights.	Sur quel plan repérer l'emplacement des voyants du pupitre ?	Où est dessinée la disposition des témoins lumineux ?
+test	wheel	The wheel inspection card records the tread wear of each roller.	Quelle fiche décrit l'usure de la bande de roulement des galets ?	Où chercher le relevé d'usure à la surface de chaque roulette ?
+test	fastener	The fastener catalogue lists thread pitch and bolt length.	Où lire le pas de filetage de la vis ?	Quel catalogue donne la longueur des boulons ?
