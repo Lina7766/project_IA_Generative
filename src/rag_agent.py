@@ -13,10 +13,30 @@ def figure_number(question: str) -> str | None:
 
 
 class MaintiDocAgent:
-    def __init__(self, store, models, source: str | None = None):
+    def __init__(self, store, models, source: str | None = None, answer_language: str | None = None):
         self.store = store
         self.models = models
         self.source = source
+        self.answer_language = answer_language
+
+    def _answer_instructions(self) -> str:
+        language = f"en {self.answer_language}" if self.answer_language else "dans la langue de la question"
+        return (
+            f"Rédige toute la réponse finale {language}, même si les extraits sont en anglais. "
+            "Pour chaque affirmation documentaire, recopie la référence exacte fournie "
+            "avec l’extrait, y compris le nom complet du fichier et la page. "
+        )
+
+    def _resolve_citations(self, answer: str, retrieved: dict) -> str:
+        # Only expand a placeholder when its page identifies one retrieved document.
+        def expand(match):
+            page = int(match.group(1))
+            files = {item["source"] for items in retrieved.values() for item in items if item["page"] == page}
+            if len(files) == 1:
+                return f"[{next(iter(files))}, page {page}]"
+            return match.group()
+
+        return re.sub(r"\[\s*source\s*,\s*(?:page|p\.)\s*(\d+)\s*\]", expand, answer, flags=re.I)
 
     def retrieve(self, question: str, k: int = 6) -> dict[str, list[dict]]:
         text_vector = self.models.embed_text([question])[0]
@@ -30,12 +50,12 @@ class MaintiDocAgent:
         context_parts = []
         for item in retrieved["text"]:
             context_parts.append(
-                f"[{item['kind'].upper()} | {item['source']} | page {item['page']}]\n"
+                f"[{item['source']}, page {item['page']}] ({item['kind']})\n"
                 f"{item['content']}"
             )
         for item in retrieved["images"]:
             context_parts.append(
-                f"[IMAGE | {item['source']} | page {item['page']}]\n"
+                f"[{item['source']}, page {item['page']}] (image)\n"
                 f"Description: {item.get('description', item.get('content', ''))}\n"
                 f"Chemin: {item['image_path']}"
             )
@@ -43,14 +63,14 @@ class MaintiDocAgent:
 
         system_prompt = (
             "Tu es MaintiDoc, assistant documentaire pour techniciens de maintenance. "
-            "Réponds uniquement à partir du contexte fourni. Cite toujours les sources "
-            "sous la forme [source, page]. Si une information manque, dis-le clairement. "
+            "Réponds uniquement à partir du contexte fourni. Si une information manque, dis-le clairement. "
+            f"{self._answer_instructions()}"
             "Ne pilote aucun équipement et ne remplace pas un technicien habilité."
         )
         user_prompt = f"Contexte:\n{context}\n\nQuestion:\n{question}"
 
         answer = self._generate(system_prompt, user_prompt)
-        return answer, retrieved
+        return self._resolve_citations(answer, retrieved), retrieved
 
     def ask_langchain(self, question: str) -> tuple[str, dict[str, list[dict]]]:
         from langchain.agents import create_agent
@@ -89,8 +109,8 @@ class MaintiDocAgent:
             tools=[search_document, search_images],
             system_prompt=(
                 "Tu es MaintiDoc. Appelle au moins un outil de recherche avant de répondre. "
-                "Recherche en anglais si le PDF est en anglais. Réponds dans la langue de "
-                "la question, brièvement et uniquement à partir des résultats. Cite [source, page]. "
+                "Recherche en anglais si le PDF est en anglais. Réponds brièvement à partir des résultats. "
+                f"{self._answer_instructions()}"
                 "Si les sources ne suffisent pas, dis-le clairement."
             ),
         )
@@ -101,7 +121,7 @@ class MaintiDocAgent:
         retrieved = {kind: list(items.values()) for kind, items in sources.items()}
         if not any(retrieved.values()):
             return "Aucune source pertinente n’a été retrouvée.", retrieved
-        return result["messages"][-1].text, retrieved
+        return self._resolve_citations(result["messages"][-1].text, retrieved), retrieved
 
     def _generate(self, system_prompt: str, user_prompt: str) -> str:
         payload = json.dumps({

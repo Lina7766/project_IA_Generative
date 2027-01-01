@@ -154,9 +154,11 @@ with question_tab:
             options=["Agent LangChain", "RAG direct"],
             default="Agent LangChain",
         )
+        language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
         if st.button("Poser la question", type="primary") and question.strip():
             with st.spinner("Recherche dans les textes, tableaux et images..."):
-                agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"])
+                answer_language = {"Français": "français", "English": "anglais"}.get(language)
+                agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"], answer_language)
                 try:
                     if mode == "Agent LangChain":
                         answer, retrieved = agent.ask_langchain(question)
