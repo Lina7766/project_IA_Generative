@@ -197,6 +197,7 @@ class VectorStore:
 
     def search_images(
         self, query_embedding: np.ndarray, k: int = 4, source: str | None = None,
+        figure_number: str | None = None,
     ) -> list[dict[str, Any]]:
         if self.pg_available:
             import psycopg
@@ -208,10 +209,11 @@ class VectorStore:
                            1 - (embedding <=> %s::vector) AS score
                     FROM maintidoc_images
                     WHERE (%s::text IS NULL OR source = %s)
-                    ORDER BY embedding <=> %s::vector
+                    ORDER BY COALESCE(metadata->>'figure_number' = %s, false) DESC,
+                             embedding <=> %s::vector
                     LIMIT %s
                     """,
-                    (vector, source, source, vector, k),
+                    (vector, source, source, figure_number, vector, k),
                 ).fetchall()
                 return [
                     {
@@ -225,7 +227,7 @@ class VectorStore:
                     }
                     for row in rows
                 ]
-        return self._fallback_search(query_embedding, ["image"], k, source)
+        return self._fallback_search(query_embedding, ["image"], k, source, figure_number)
 
     def _fallback_search(
         self,
@@ -233,6 +235,7 @@ class VectorStore:
         kinds: list[str],
         k: int,
         source: str | None,
+        figure_number: str | None = None,
     ) -> list[dict[str, Any]]:
         candidates = []
         for kind in kinds:
@@ -246,7 +249,10 @@ class VectorStore:
             float(np.dot(item["embedding"], query_embedding))
             for item in candidates
         ]
-        indices = np.argsort(scores)[::-1][:k]
+        indices = sorted(range(len(scores)), key=lambda i: (
+            figure_number is not None and candidates[i]["metadata"].get("figure_number") == figure_number,
+            scores[i],
+        ), reverse=True)[:k]
         results = []
         for index in indices:
             item = candidates[int(index)]

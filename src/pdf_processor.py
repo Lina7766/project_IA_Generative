@@ -64,6 +64,11 @@ class PDFProcessor:
     def _extract_images(self, page, pdf_path: Path) -> list[dict[str, Any]]:
         images = []
         page_number = page.number + 1
+        figure_captions = []
+        for block in page.get_text("blocks", sort=True):
+            match = re.match(r"^\s*Fig(?:ure|\.)?\s*(\d+(?:\.\d+)*)\b\s*[:.\-–—]", block[4], re.I)
+            if match:
+                figure_captions.append((block, match.group(1)))
         for image_index, image_info in enumerate(page.get_images(full=True), start=1):
             extracted = page.parent.extract_image(image_info[0])
             if not extracted:
@@ -71,10 +76,21 @@ class PDFProcessor:
             image_name = f"{pdf_path.stem}-p{page_number}-i{image_index}"
             image_path = self.image_dir / f"{image_name}.{extracted['ext']}"
             image_path.write_bytes(extracted["image"])
+            metadata = {"source": pdf_path.name, "page": page_number}
+            nearby = [
+                (block[1] - rect.y1, number, block[4])
+                for rect in page.get_image_rects(image_info[0])
+                for block, number in figure_captions
+                if 0 <= block[1] - rect.y1 <= 60
+                and block[0] < rect.x1 and rect.x0 < block[2]
+            ]
+            if nearby:
+                _, metadata["figure_number"], caption = min(nearby)
+                metadata["figure_caption"] = " ".join(caption.split())
             document = ImageDocument(
                 id_=image_name,
                 image_path=str(image_path),
-                metadata={"source": pdf_path.name, "page": page_number},
+                metadata=metadata,
             )
             images.append({
                 **document.metadata,

@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 
 from src.config import OLLAMA_HOST, OLLAMA_MODEL
+
+
+def figure_number(question: str) -> str | None:
+    match = re.search(r"\bfig(?:ure|\.)?\s*(\d+(?:\.\d+)*)\b", question, re.I)
+    return match.group(1) if match else None
 
 
 class MaintiDocAgent:
@@ -16,7 +22,7 @@ class MaintiDocAgent:
         text_vector = self.models.embed_text([question])[0]
         visual_vector = self.models.embed_visual_text(question)
         text_results = self.store.search_text(text_vector, k=k, source=self.source)
-        image_results = self.store.search_images(visual_vector, k=4, source=self.source)
+        image_results = self.store.search_images(visual_vector, k=4, source=self.source, figure_number=figure_number(question))
         return {"text": text_results, "images": image_results}
 
     def ask(self, question: str) -> tuple[str, dict[str, list[dict]]]:
@@ -68,7 +74,7 @@ class MaintiDocAgent:
         def search_images(query: str) -> str:
             """Recherche des images et schémas dans le PDF avec CLIP."""
             vector = self.models.embed_visual_text(query)
-            results = self.store.search_images(vector, k=4, source=self.source)
+            results = self.store.search_images(vector, k=4, source=self.source, figure_number=figure_number(question))
             sources["images"].update((item["chunk_id"], item) for item in results)
             return "\n".join(
                 f"[{item['source']}, page {item['page']}] {item.get('description', '')}"

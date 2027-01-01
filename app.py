@@ -101,6 +101,8 @@ with upload_tab:
                     text=f"Traitement image {index}/{total_images}",
                 )
                 caption = models.describe_image(image["image_path"])
+                if image.get("figure_caption"):
+                    caption = f"{image['figure_caption']}\nDescription automatique : {caption}"
                 clip_embedding = models.embed_image(image["image_path"])
                 image_vectors.append(clip_embedding)
                 chunks.append({
