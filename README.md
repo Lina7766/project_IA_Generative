@@ -68,6 +68,15 @@ Si PostgreSQL est indisponible, l’application utilise un index local dans `dat
 
 ## Validation de la première partie
 
+Le [sujet du professeur](Activite_RAG_Multimodal_Agentique.pdf) demande du code documenté, une base PGVector alimentée, une interface avec démonstration et une note technique. Les sections Architecture et Note technique décrivent le traitement. Pour la démonstration métier, utiliser le [manuel fictif POMPE-DEMO](demo/manuel-pompe-demo.pdf) et son [pupitre illustré](demo/pupitre-demo.png).
+
+| PDF vérifié dans PostgreSQL | Passages | Tableaux | Images CLIP | Légendes indexées |
+|---|---:|---:|---:|---:|
+| Attention Is All You Need | 25 | 3 | 3 | 3 |
+| Manuel POMPE-DEMO | 1 | 1 | 1 | 1 |
+
+Depuis la racine, après indexation du manuel et démarrage d’Ollama, `python -m demo.verify_workflow` exécute le scénario du voyant avec les modèles locaux et la base PGVector. Le script crée un historique de test temporaire et vérifie que l’agent retrouve la page du manuel, consulte les deux interventions et laisse un brouillon en attente. Les tests de `tests/test_web.py` couvrent ensuite le geste de validation dans Streamlit.
+
 Le parcours a été exécuté depuis les contrôles Streamlit avec le PDF fourni, PostgreSQL/PGVector et le mode **Agent LangChain**. La réindexation a produit 25 passages, 3 tableaux, 3 images et 3 légendes.
 
 | Question de démonstration | Résultat observé |
@@ -80,6 +89,8 @@ Lors du test en mode **Agent LangChain**, les deux réponses ont été rédigée
 Pour un PDF déjà indexé avant l’ajout des légendes imprimées, cliquer une fois sur **Extraire, décrire et indexer**. Lorsqu’une figure est demandée par numéro, les images associées à ce numéro passent en tête. En l’absence de légende numérotée reconnue sous l’image, la recherche utilise la similarité CLIP.
 
 ## Étape 2 — Fine-tuning de la recherche documentaire
+
+[Ouvrir le notebook d’entraînement dans Google Colab](https://colab.research.google.com/github/Lina7766/project_IA_Generative/blob/main/finetuning/MaintiDoc_Colab.ipynb). Choisir **Exécution → Tout exécuter** pour entraîner sur CPU, évaluer puis télécharger les poids et les métriques de cette session.
 
 Dans la barre latérale de Streamlit, **Recherche maintenance FR → EN (LoRA)** active l’adaptateur pour les requêtes textuelles en mode agent ou RAG direct. Les passages sont encodés avec le MiniLM de base, ce qui permet de comparer les deux modes sur le même index PGVector. Qwen assure ensuite la génération à partir des passages retrouvés.
 
