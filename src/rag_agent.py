@@ -13,11 +13,13 @@ def figure_number(question: str) -> str | None:
 
 
 class MaintiDocAgent:
-    def __init__(self, store, models, source: str | None = None, answer_language: str | None = None):
+    def __init__(self, store, models, source: str | None = None, answer_language: str | None = None,
+                 adapted_search: bool = False):
         self.store = store
         self.models = models
         self.source = source
         self.answer_language = answer_language
+        self.adapted_search = adapted_search
 
     def _answer_instructions(self) -> str:
         language = f"en {self.answer_language}" if self.answer_language else "dans la langue de la question"
@@ -39,7 +41,7 @@ class MaintiDocAgent:
         return re.sub(r"\[\s*source\s*,\s*(?:page|p\.)\s*(\d+)\s*\]", expand, answer, flags=re.I)
 
     def retrieve(self, question: str, k: int = 6) -> dict[str, list[dict]]:
-        text_vector = self.models.embed_text([question])[0]
+        text_vector = self.models.embed_query(question, self.adapted_search)
         visual_vector = self.models.embed_visual_text(question)
         text_results = self.store.search_text(text_vector, k=k, source=self.source)
         image_results = self.store.search_images(visual_vector, k=4, source=self.source, figure_number=figure_number(question))
@@ -82,7 +84,7 @@ class MaintiDocAgent:
         @tool
         def search_document(query: str) -> str:
             """Recherche des passages, tableaux et descriptions d'images dans le PDF."""
-            vector = self.models.embed_text([query])[0]
+            vector = self.models.embed_query(query, self.adapted_search)
             results = self.store.search_text(vector, k=3, source=self.source)
             sources["text"].update((item["chunk_id"], item) for item in results)
             return "\n\n".join(
@@ -104,12 +106,16 @@ class MaintiDocAgent:
         llm = ChatOllama(
             model=OLLAMA_MODEL, base_url=OLLAMA_HOST, temperature=0.1, num_predict=320,
         )
+        query_instruction = (
+            "Pour search_document, formule la recherche dans la langue de la question."
+            if self.adapted_search else "Recherche en anglais si le PDF est en anglais."
+        )
         agent = create_agent(
             llm,
             tools=[search_document, search_images],
             system_prompt=(
                 "Tu es MaintiDoc. Appelle au moins un outil de recherche avant de répondre. "
-                "Recherche en anglais si le PDF est en anglais. Réponds brièvement à partir des résultats. "
+                f"{query_instruction} Réponds brièvement à partir des résultats. "
                 f"{self._answer_instructions()}"
                 "Si les sources ne suffisent pas, dis-le clairement."
             ),

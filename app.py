@@ -15,6 +15,7 @@ from src.config import (
     IMAGE_DIR,
     OLLAMA_MODEL,
     PG_CONFIG,
+    QUERY_ADAPTER,
     TEXT_MODEL_NAME,
     UPLOAD_DIR,
 )
@@ -47,6 +48,10 @@ st.caption("Assistant documentaire RAG multimodal pour la maintenance")
 
 with st.sidebar:
     st.header("Configuration")
+    adapted_search = st.toggle(
+        "Recherche maintenance FR → EN (LoRA)", disabled=not QUERY_ADAPTER.is_file(),
+        help="Utilise l’encodeur affiné pour rechercher des passages anglais avec une question en français.",
+    )
     st.markdown(
         f"- Base vectorielle: **{store.mode}**\n"
         "- Embeddings texte: **all-MiniLM-L6-v2**\n"
@@ -158,7 +163,8 @@ with question_tab:
         if st.button("Poser la question", type="primary") and question.strip():
             with st.spinner("Recherche dans les textes, tableaux et images..."):
                 answer_language = {"Français": "français", "English": "anglais"}.get(language)
-                agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"], answer_language)
+                agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"], answer_language,
+                                      adapted_search=adapted_search)
                 try:
                     if mode == "Agent LangChain":
                         answer, retrieved = agent.ask_langchain(question)

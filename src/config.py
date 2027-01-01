@@ -5,6 +5,7 @@ from pathlib import Path
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+QUERY_ADAPTER = ROOT_DIR / "finetuning" / "artifacts" / "query.safetensors"
 UPLOAD_DIR = ROOT_DIR / "data" / "uploads"
 IMAGE_DIR = ROOT_DIR / "data" / "images"
 FALLBACK_DB = ROOT_DIR / "data" / "fallback_index.npz"

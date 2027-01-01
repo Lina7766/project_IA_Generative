@@ -1,6 +1,6 @@
 # MaintiDoc - RAG Agentique Multimodal
 
-Première partie du projet: extraction, indexation, recherche texte/image et génération avec LlamaIndex, PGVector, CLIP et Ollama.
+MaintiDoc interroge des PDF avec LlamaIndex, PGVector, CLIP et Ollama. Un adaptateur expérimental permet aussi de rechercher des passages de maintenance en anglais à partir de questions en français.
 
 ## Prérequis
 
@@ -78,6 +78,39 @@ Le parcours a été exécuté depuis les contrôles Streamlit avec le PDF fourni
 Lors du test en mode **Agent LangChain**, les deux réponses ont été rédigées en français et ont cité le fichier `attention is all you need.pdf`, pages 8 et 3 respectivement. Le panneau **Sources retrouvées** permet de consulter le tableau ou le schéma correspondant.
 
 Pour un PDF déjà indexé avant l’ajout des légendes imprimées, cliquer une fois sur **Extraire, décrire et indexer**. Lorsqu’une figure est demandée par numéro, les images associées à ce numéro passent en tête. En l’absence de légende numérotée reconnue sous l’image, la recherche utilise la similarité CLIP.
+
+## Étape 2 — Fine-tuning de la recherche documentaire
+
+Dans la barre latérale de Streamlit, **Recherche maintenance FR → EN (LoRA)** active l’adaptateur pour les requêtes textuelles en mode agent ou RAG direct. Les passages sont encodés avec le MiniLM de base, ce qui permet de comparer les deux modes sur le même index PGVector. Qwen assure ensuite la génération à partir des passages retrouvés.
+
+L’expérience utilise 24 extraits synthétiques en anglais et deux questions françaises par extrait. L’entraînement utilise 16 extraits (32 questions). Les 8 autres extraits (16 questions) sont réservés au test. Chaque question de test doit retrouver son extrait parmi les 24 candidats. Les passages proviennent d’exemples pédagogiques rédigés pour le projet.
+
+| Résultat sur 16 questions | MiniLM de base | MiniLM avec LoRA |
+|---|---:|---:|
+| Bon passage en première position | 6 | 5 |
+| Bon passage parmi les trois premiers | 10 | 11 |
+| Moyenne de l’inverse du rang du bon passage (MRR) | 0,5097 | 0,5229 |
+
+Le faible effectif et le recul en première position motivent le choix de garder la recherche standard par défaut. Ces mesures portent sur le classement des passages. Une validation sur les manuels et les questions réelles des techniciens reste nécessaire pour estimer l’intérêt de l’adaptateur sur le terrain.
+
+### Reproduire l’expérience
+
+Depuis la racine du projet, avec les dépendances de `requirements.txt` installées, évaluer les poids livrés avec la commande suivante.
+
+```powershell
+python -m finetuning.train --evaluate-only
+```
+
+Pour répéter l’entraînement dans un dossier séparé et évaluer le nouvel adaptateur, exécuter les commandes suivantes.
+
+```powershell
+python -m finetuning.train --output data/essai_lora
+python -m finetuning.train --output data/essai_lora --evaluate-only
+```
+
+L’entraînement sur CPU ajuste 36 864 paramètres LoRA de rang 4 sur les projections de requêtes et de valeurs des six couches d’attention de MiniLM. Il utilise dix époques, des lots de huit questions, AdamW (taux de 0,001) et une graine de 42. Pour chaque question, la perte d’entropie croisée compare les similarités cosinus aux 16 passages d’entraînement, avec une température de 0,07. La révision de MiniLM est fixée dans `src/query_adapter.py`. La première exécution requiert ce modèle en cache ou l’accès à Hugging Face.
+
+Les données figurent dans `finetuning/examples.tsv`, les poids dans `finetuning/artifacts/query.safetensors` et les mesures dans `finetuning/artifacts/metrics.json`.
 
 ## Sécurité
 
