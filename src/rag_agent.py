@@ -74,7 +74,7 @@ class MaintiDocAgent:
         answer = self._generate(system_prompt, user_prompt)
         return self._resolve_citations(answer, retrieved), retrieved
 
-    def ask_langchain(self, question: str) -> tuple[str, dict[str, list[dict]]]:
+    def ask_langchain(self, question: str, asset: str = "") -> tuple[str, dict[str, list[dict]]]:
         from langchain.agents import create_agent
         from langchain_core.tools import tool
         from langchain_ollama import ChatOllama
@@ -103,6 +103,28 @@ class MaintiDocAgent:
                 for item in results
             ) or "Aucune image trouvée."
 
+        tools = [search_document, search_images]
+        if asset.strip():
+            from src.mcp_client import call
+
+            @tool
+            def intervention_history() -> str:
+                """Consulter les dernières interventions sur l’équipement sélectionné."""
+                records = call("intervention_history", asset=asset)
+                sources.setdefault("history", {}).update((r["id"], r) for r in records)
+                return json.dumps(records, ensure_ascii=False)
+
+            @tool
+            def prepare_ticket(summary: str) -> str:
+                """Enregistrer un brouillon pour validation humaine si la demande le justifie."""
+                drafts = sources.setdefault("drafts", {})
+                if not drafts:
+                    draft = call("prepare_ticket", asset=asset, summary=summary)
+                    drafts[draft["id"]] = draft
+                return json.dumps(list(drafts.values()), ensure_ascii=False)
+
+            tools.extend([intervention_history, prepare_ticket])
+
         llm = ChatOllama(
             model=OLLAMA_MODEL, base_url=OLLAMA_HOST, temperature=0.1, num_predict=320,
         )
@@ -112,12 +134,13 @@ class MaintiDocAgent:
         )
         agent = create_agent(
             llm,
-            tools=[search_document, search_images],
+            tools=tools,
             system_prompt=(
                 "Tu es MaintiDoc. Appelle au moins un outil de recherche avant de répondre. "
                 f"{query_instruction} Réponds brièvement à partir des résultats. "
                 f"{self._answer_instructions()}"
                 "Si les sources ne suffisent pas, dis-le clairement."
+                " Cite les interventions par leur identifiant. Un brouillon attend une validation humaine."
             ),
         )
         result = agent.invoke(
@@ -127,7 +150,8 @@ class MaintiDocAgent:
         retrieved = {kind: list(items.values()) for kind, items in sources.items()}
         if not any(retrieved.values()):
             return "Aucune source pertinente n’a été retrouvée.", retrieved
-        return self._resolve_citations(result["messages"][-1].text, retrieved), retrieved
+        documents = {k: retrieved[k] for k in ("text", "images")}
+        return self._resolve_citations(result["messages"][-1].text, documents), retrieved
 
     def _generate(self, system_prompt: str, user_prompt: str) -> str:
         payload = json.dumps({
