@@ -45,6 +45,7 @@ L'application ouvre automatiquement l'interface sur `http://localhost:8501`.
 2. Cliquer sur **Extraire, décrire et indexer** si le PDF n’a pas encore été indexé. Le PDF fourni peut être réutilisé directement si son index existe déjà.
 3. Dans **Question**, saisir une question.
 4. Choisir **Agent LangChain** ou **RAG direct**.
+5. Choisir la langue de réponse (français par défaut), puis cliquer sur **Poser la question**.
 
 ## Architecture
 
@@ -72,9 +73,11 @@ Le parcours a été exécuté depuis les contrôles Streamlit avec le PDF fourni
 | Question de démonstration | Résultat observé |
 |---|---|
 | Quels scores BLEU le tableau 2 donne-t-il pour les modèles Transformer base et big en anglais-allemand et anglais-français ? | La réponse donne 27,3 et 38,1 pour le modèle de base, puis 28,4 et 41,0 pour le grand modèle. Le tableau retrouvé porte le nom du PDF et le numéro de page 8. |
-| Retrouve et affiche la figure 1 de l’architecture du Transformer. Sur quelle page se trouve ce schéma ? | La réponse indique la page 3. L’interface affiche le bon schéma en troisième position, après les deux images de la page 4. |
+| Retrouve et affiche la figure 1 de l’architecture du Transformer. Sur quelle page se trouve ce schéma ? | La réponse cite la page 3. L’interface affiche en premier le schéma dont la légende imprimée est « Figure 1: The Transformer - model architecture. ». |
 
-Dans ces essais, Qwen a répondu en anglais et a écrit « source » dans ses citations. Le panneau **Sources retrouvées** donne le nom réel du document et la page à consulter. Les légendes visuelles générées restent génériques. Le classement et le texte généré peuvent varier d’une exécution à l’autre.
+Lors du test en mode **Agent LangChain**, les deux réponses ont été rédigées en français et ont cité le fichier `attention is all you need.pdf`, pages 8 et 3 respectivement. Le panneau **Sources retrouvées** permet de consulter le tableau ou le schéma correspondant.
+
+Pour un PDF déjà indexé avant l’ajout des légendes imprimées, cliquer une fois sur **Extraire, décrire et indexer**. Lorsqu’une figure est demandée par numéro, les images associées à ce numéro passent en tête. En l’absence de légende numérotée reconnue sous l’image, la recherche utilise la similarité CLIP.
 
 ## Sécurité
 
