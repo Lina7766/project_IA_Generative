@@ -1,0 +1,17 @@
+{
+  "candidate_passages": 24,
+  "training_queries": 32,
+  "trainable_parameters": 36864,
+  "baseline": {
+    "queries": 16,
+    "top1_hits": 6,
+    "top3_hits": 10,
+    "mrr": 0.5097
+  },
+  "adapted": {
+    "queries": 16,
+    "top1_hits": 5,
+    "top3_hits": 11,
+    "mrr": 0.5229
+  }
+}
