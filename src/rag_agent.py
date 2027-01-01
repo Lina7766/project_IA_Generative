@@ -74,6 +74,31 @@ class MaintiDocAgent:
         answer = self._generate(system_prompt, user_prompt)
         return self._resolve_citations(answer, retrieved), retrieved
 
+    def review_observation(self, question: str, asset: str):
+        """Run the three requested actions in order after explicit operator selection."""
+        from langchain_ollama import ChatOllama
+        from src.mcp_client import call
+
+        vector = self.models.embed_query(question, self.adapted_search)
+        pages = self.store.search_text(vector, k=3, source=self.source)
+        records = call("intervention_history", asset=asset)
+        evidence = {"text": pages, "images": [], "history": records, "drafts": []}
+        if not pages:
+            return "Aucun passage du manuel retrouvé. Vérifiez le document sélectionné.", evidence
+        context = "\n".join(f"[{p['source']}, page {p['page']}] {p['content']}" for p in pages)
+        llm = ChatOllama(model=OLLAMA_MODEL, base_url=OLLAMA_HOST, temperature=0, num_predict=250)
+        answer = llm.invoke([
+            ("system", self._answer_instructions() + "Résume en trois phrases l’observation, sa signification "
+             "documentée et l’historique. Distingue le voyant d’un diagnostic. Cite les interventions par ID."),
+            ("human", f"Demande : {question}\nManuel : {context}\nInterventions : {json.dumps(records, ensure_ascii=False)}"),
+        ]).text.strip()
+        if not answer:
+            raise ValueError("Synthèse vide. Relancer la demande.")
+        answer = self._resolve_citations(answer, {"text": pages})
+        draft = call("prepare_ticket", asset=asset, summary=answer)
+        evidence["drafts"].append(draft)
+        return answer, evidence
+
     def ask_langchain(self, question: str, asset: str = "") -> tuple[str, dict[str, list[dict]]]:
         from langchain.agents import create_agent
         from langchain_core.tools import tool

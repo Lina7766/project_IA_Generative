@@ -165,7 +165,7 @@ with question_tab:
         )
         mode = st.segmented_control(
             "Orchestration",
-            options=["Agent LangChain", "RAG direct"],
+            options=["Agent LangChain", "Manuel + historique + brouillon", "RAG direct"],
             default="Agent LangChain",
         )
         language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
@@ -181,7 +181,9 @@ with question_tab:
                         observation = describe_photo(photo.getvalue())
                         st.write("Observation visuelle", observation)
                         question += "\nObservation automatique de la photo (à confirmer dans le manuel) : " + observation
-                    if mode == "Agent LangChain":
+                    if mode == "Manuel + historique + brouillon":
+                        answer, retrieved = agent.review_observation(question, asset)
+                    elif mode == "Agent LangChain":
                         answer, retrieved = agent.ask_langchain(question, asset=asset)
                     else:
                         answer, retrieved = agent.ask(question)

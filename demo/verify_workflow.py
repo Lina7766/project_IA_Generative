@@ -27,7 +27,7 @@ def main():
         maintenance.init_local()
         models = ModelManager(TEXT_MODEL_NAME, CLIP_MODEL_NAME, CAPTION_MODEL_NAME)
         agent = MaintiDocAgent(store, models, source, "français")
-        answer, evidence = agent.ask_langchain(question, asset="POMPE-DEMO")
+        answer, evidence = agent.review_observation(question, asset="POMPE-DEMO")
         print(answer, flush=True)
         assert any(r["source"] == source and r["page"] == 1 for r in evidence["text"]), "Page du manuel absente"
         assert {r["id"] for r in evidence.get("history", [])} == {"DEMO-001", "DEMO-002"}, "Historique absent"
