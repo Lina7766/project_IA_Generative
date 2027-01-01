@@ -65,6 +65,17 @@ Si PostgreSQL est indisponible, l’application utilise un index local dans `dat
 - « What mechanism does the Transformer rely on instead of recurrence? » Réponse de référence dans le résumé, page 1. Le Transformer repose sur des mécanismes d’attention, sans récurrence ni convolution.
 - « Which BLEU scores are reported for the Transformer base and big models in Table 2? » Réponse de référence dans le tableau 2, page 8. Le modèle de base obtient 27,3 en anglais–allemand et 38,1 en anglais–français. Le grand modèle obtient 28,4 et 41,0.
 
+## Validation de la première partie
+
+Le parcours a été exécuté depuis les contrôles Streamlit avec le PDF fourni, PostgreSQL/PGVector et le mode **Agent LangChain**. La réindexation a produit 25 passages, 3 tableaux, 3 images et 3 légendes.
+
+| Question de démonstration | Résultat observé |
+|---|---|
+| Quels scores BLEU le tableau 2 donne-t-il pour les modèles Transformer base et big en anglais-allemand et anglais-français ? | La réponse donne 27,3 et 38,1 pour le modèle de base, puis 28,4 et 41,0 pour le grand modèle. Le tableau retrouvé porte le nom du PDF et le numéro de page 8. |
+| Retrouve et affiche la figure 1 de l’architecture du Transformer. Sur quelle page se trouve ce schéma ? | La réponse indique la page 3. L’interface affiche le bon schéma en troisième position, après les deux images de la page 4. |
+
+Dans ces essais, Qwen a répondu en anglais et a écrit « source » dans ses citations. Le panneau **Sources retrouvées** donne le nom réel du document et la page à consulter. Les légendes visuelles générées restent génériques. Le classement et le texte généré peuvent varier d’une exécution à l’autre.
+
 ## Sécurité
 
 - Le ticket humain est hors périmètre de cette partie.
