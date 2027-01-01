@@ -65,7 +65,8 @@ with st.sidebar:
         "Il ne pilote aucun équipement."
     )
 
-upload_tab, question_tab = st.tabs(["📄 Document", "💬 Question"])
+asset = st.sidebar.text_input("Équipement", value="POMPE-DEMO", max_chars=80).strip()
+upload_tab, question_tab, work_tab = st.tabs(["📄 Document", "💬 Question", "Interventions et tickets"])
 
 with upload_tab:
     col1, col2 = st.columns([2, 1])
@@ -73,20 +74,28 @@ with upload_tab:
         uploaded = st.file_uploader("Choisir un PDF technique", type=["pdf"])
     with col2:
         use_default = st.button("Utiliser “Attention is all you need.pdf”")
+        use_demo = st.button("Utiliser le manuel POMPE-DEMO")
 
     pdf_path = None
     if uploaded:
         st.session_state["use_default_pdf"] = False
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        pdf_path = UPLOAD_DIR / uploaded.name
+        filename = Path(uploaded.name.replace("\\", "/")).name
+        if Path(filename).suffix.lower() != ".pdf" or ":" in filename or not uploaded.getvalue().startswith(b"%PDF-"):
+            st.error("Fichier PDF invalide.")
+            st.stop()
+        pdf_path = UPLOAD_DIR / filename
         pdf_path.write_bytes(uploaded.getvalue())
-    elif use_default or st.session_state.get("use_default_pdf"):
-        candidate = ROOT / "attention is all you need.pdf"
+    elif use_default or use_demo or st.session_state.get("use_default_pdf"):
+        if use_demo or use_default:
+            st.session_state["demo_selected"] = use_demo
+        candidate = (ROOT / "demo" / "manuel-pompe-demo.pdf" if st.session_state.get("demo_selected")
+                     else ROOT / "attention is all you need.pdf")
         if candidate.exists():
             pdf_path = candidate
             st.session_state["use_default_pdf"] = True
-            if use_default and store.has_document(candidate.name):
-                st.session_state["index_ready"] = True
+            if use_default or use_demo:
+                st.session_state["index_ready"] = store.has_document(candidate.name)
                 st.session_state["selected_pdf"] = candidate.name
 
     if pdf_path:
@@ -160,22 +169,32 @@ with question_tab:
             default="Agent LangChain",
         )
         language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
+        photo = st.file_uploader("Photo du panneau (facultatif)", type=["jpg", "jpeg", "png"])
         if st.button("Poser la question", type="primary") and question.strip():
             with st.spinner("Recherche dans les textes, tableaux et images..."):
                 answer_language = {"Français": "français", "English": "anglais"}.get(language)
                 agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"], answer_language,
                                       adapted_search=adapted_search)
                 try:
+                    if photo is not None:
+                        from src.photo import describe_photo
+                        observation = describe_photo(photo.getvalue())
+                        st.write("Observation visuelle", observation)
+                        question += "\nObservation automatique de la photo (à confirmer dans le manuel) : " + observation
                     if mode == "Agent LangChain":
-                        answer, retrieved = agent.ask_langchain(question)
+                        answer, retrieved = agent.ask_langchain(question, asset=asset)
                     else:
                         answer, retrieved = agent.ask(question)
-                except (ConnectionError, TimeoutError) as exc:
+                except (OSError, ValueError, TimeoutError) as exc:
                     st.error(f"Connexion à Ollama impossible pour {OLLAMA_MODEL}. {exc}")
                     st.stop()
 
             st.subheader("Réponse")
             st.markdown(answer)
+            for item in retrieved.get("history", []):
+                st.write(f"{item['id']} · {item['date']} · {item['summary']}")
+            for draft in retrieved.get("drafts", []):
+                st.info(f"Brouillon {draft['id']} disponible dans Interventions et tickets.")
 
             st.subheader("Sources retrouvées")
             text_sources = retrieved["text"]
@@ -199,3 +218,38 @@ with question_tab:
                             ),
                         )
                         st.caption(source.get("description", source.get("content", "")))
+
+with work_tab:
+    from src import maintenance
+    from src.mcp_client import call
+
+    if asset:
+        st.subheader(f"Historique · {asset}")
+        if st.button("Consulter les interventions"):
+            records = call("intervention_history", asset=asset)
+            if records:
+                st.table(records)
+            else:
+                st.info("Aucune intervention enregistrée pour cet équipement.")
+        with st.form("draft", clear_on_submit=True):
+            summary = st.text_area("Résumé du brouillon", max_chars=4000)
+            if st.form_submit_button("Préparer un brouillon") and summary.strip():
+                draft = call("prepare_ticket", asset=asset, summary=summary)
+                st.success(f"Brouillon enregistré : {draft['id']}")
+        st.subheader("Validation humaine")
+        for draft in maintenance.pending(asset):
+            with st.form(draft["id"], clear_on_submit=True):
+                st.caption(f"{draft['asset']} · {draft['created']} UTC · {draft['id']}")
+                st.text(draft["summary"])
+                key = st.text_input("Clé du valideur", type="password", key=f"key-{draft['id']}")
+                if st.form_submit_button("Valider et créer le ticket"):
+                    try:
+                        st.success(f"Ticket créé : {maintenance.approve(draft['id'], key)}")
+                    except (PermissionError, ValueError) as exc:
+                        st.error(str(exc))
+        tickets = maintenance.issued(asset)
+        if tickets:
+            st.subheader("Tickets créés")
+            st.table(tickets)
+    else:
+        st.info("Saisissez l’identifiant de l’équipement dans la barre latérale.")

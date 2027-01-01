@@ -112,8 +112,39 @@ L’entraînement sur CPU ajuste 36 864 paramètres LoRA de rang 4 sur les proje
 
 Les données figurent dans `finetuning/examples.tsv`, les poids dans `finetuning/artifacts/query.safetensors` et les mesures dans `finetuning/artifacts/metrics.json`.
 
+## Étapes 3 et 4 — Interventions, tickets et clients
+
+Depuis la racine du dépôt sous Windows, installer les dépendances puis lancer le déploiement local.
+
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\start-local.ps1
+```
+
+Le client Web écoute sur `http://127.0.0.1:8502`. Le lanceur démarre PGVector et initialise un historique fictif pour **POMPE-DEMO**. Pour traiter les photos, installer le modèle avec `ollama pull qwen3-vl:2b-instruct`. La variable `MAINTIDOC_VISION_MODEL` permet de sélectionner un autre modèle visuel déjà installé dans Ollama.
+
+1. Dans **Document**, sélectionner **Utiliser le manuel POMPE-DEMO**, puis indexer le manuel si nécessaire. Dans **Question**, choisir **Agent LangChain** et joindre `demo/pupitre-demo.png` (illustration synthétique) ou une photo JPEG/PNG de l’équipement documenté. Exemple de question : « Que signifie V2 orange ? Consulte les dernières interventions et prépare un brouillon pour consigner cette observation. » La référence attendue pour V2 est le tableau 1 du manuel fictif, page 1.
+2. Ouvrir **Interventions et tickets** pour lire les entrées datées ou préparer directement un brouillon. Les deux outils MCP communiquent par entrée/sortie standard. L’agent reçoit uniquement l’identifiant de l’équipement choisi par le technicien.
+3. Le valideur relit le brouillon dans le client Web, saisit sa clé et clique sur **Valider et créer le ticket**. Le ticket et sa date de validation sont enregistrés dans SQLite. Un deuxième envoi de la même validation restitue le même numéro.
+
+Les données opérationnelles se trouvent dans `data/maintenance/workorders.sqlite3`. Les interventions réelles peuvent être importées dans la table `interventions(id, asset, date, summary)` avec un identifiant unique, un équipement en majuscules et une date ISO. La clé locale du valideur est générée une seule fois dans `data/maintenance/approval-key.txt`. Réserver son accès au valideur via les permissions du compte système. La base et la clé sont exclues de Git. Le déploiement est prévu pour un poste mono-utilisateur de confiance.
+
+### Discord
+
+Configurer une application Discord avec un bot sur le serveur souhaité (scopes `bot` et `applications.commands`). Dans l’environnement du processus, renseigner `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` et `DISCORD_USER_IDS` (identifiants numériques des techniciens séparés par des virgules). `MAINTIDOC_DOCUMENT` désigne le nom exact du PDF indexé et partagé avec ces techniciens.
+
+```powershell
+.\.venv\Scripts\python -m src.discord_bot
+```
+
+Les commandes **/question**, **/historique** et **/brouillon** répondent de manière éphémère. La validation des tickets s’effectue dans le client Web local. Pour vérifier le parcours MCP et les contrôles Discord en environnement isolé :
+
+```powershell
+.\.venv\Scripts\python -m unittest discover -s tests -v
+```
+
 ## Sécurité
 
-- Le ticket humain est hors périmètre de cette partie.
+- Le serveur MCP expose la consultation de l’historique et la préparation du brouillon. La création du ticket requiert la clé du valideur et une action explicite.
 - La génération doit rester limitée aux sources retrouvées.
 - Aucun équipement n'est piloté.
