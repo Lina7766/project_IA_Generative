@@ -159,3 +159,13 @@ Les commandes **/question**, **/historique** et **/brouillon** répondent de man
 - Le serveur MCP expose la consultation de l’historique et la préparation du brouillon. La création du ticket requiert la clé du valideur et une action explicite.
 - La génération doit rester limitée aux sources retrouvées.
 - Aucun équipement n'est piloté.
+
+### Démonstration Discord sur POMPE-DEMO
+
+La commande `/question` retrouve la signification du voyant V2 orange et cite le tableau 1, page 1 du manuel de démonstration.
+
+![Réponse de MaintiDoc sur le voyant V2](docs/discord/discord-question.jpg)
+
+La commande `/brouillon` renvoie un identifiant et laisse le brouillon en attente de validation humaine dans MaintiDoc.
+
+![Confirmation du brouillon de maintenance](docs/discord/discord-brouillon.jpg)
