@@ -173,18 +173,18 @@ with question_tab:
         st.info("Sélectionnez un manuel dans la Bibliothèque, puis lancez son indexation.")
     else:
         st.caption(f"Index actif: `{st.session_state.get('selected_pdf', '')}`")
-        question = st.text_input(
-            "Votre question technique",
-            placeholder="Exemple : Quels sont les composants principaux décrits dans la figure ?",
-        )
         mode = st.segmented_control(
             "Orchestration",
             options=["Agent LangChain", "Manuel + historique + brouillon", "RAG direct"],
             default="Agent LangChain",
         )
         with st.expander("Photo et langue de réponse", icon=":material/attach_file:"):
-            language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
             photo = st.file_uploader("Photo du panneau (facultatif)", type=["jpg", "jpeg", "png"])
+            language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
+        question = st.text_input(
+            "Votre question technique",
+            placeholder="Exemple : Quels sont les composants principaux décrits dans la figure ?",
+        )
         context = (st.session_state["selected_pdf"], asset)
         if st.button("Poser la question", type="primary", icon=":material/send:", disabled=not question.strip()):
             asked = question
