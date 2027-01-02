@@ -34,7 +34,7 @@ Ouvrir Ollama Desktop ou lancer `ollama serve` si le service n’est pas déjà 
 Lancer l'application:
 
 ```powershell
-streamlit run app.py
+.\.venv\Scripts\python -m streamlit run app.py
 ```
 
 L'application ouvre automatiquement l'interface sur `http://localhost:8501`.

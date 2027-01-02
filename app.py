@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 import streamlit as st
@@ -42,6 +43,8 @@ def load_store():
 
 models = load_models()
 store = load_store()
+mcp_available = find_spec("mcp") is not None
+mcp_help = "Redémarrez MaintiDoc avec `.\\start-local.ps1` pour utiliser l’environnement Python du projet."
 
 st.title("Atelier de maintenance")
 
@@ -196,13 +199,15 @@ with question_tab:
                         st.write("Observation visuelle", observation)
                         question += "\nObservation automatique de la photo (à confirmer dans le manuel) : " + observation
                     if mode == "Manuel + historique + brouillon":
+                        if not mcp_available:
+                            raise ValueError(mcp_help)
                         answer, retrieved = agent.review_observation(question, asset)
                     elif mode == "Agent LangChain":
-                        answer, retrieved = agent.ask_langchain(question, asset=asset)
+                        answer, retrieved = agent.ask_langchain(question, asset=asset if mcp_available else "")
                     else:
                         answer, retrieved = agent.ask(question)
                 except (OSError, ValueError, TimeoutError) as exc:
-                    st.error(f"Connexion à Ollama impossible pour {OLLAMA_MODEL}. {exc}")
+                    st.error(f"Demande impossible : {exc}")
                     st.stop()
 
             st.session_state["last_response"] = (context, asked, answer, retrieved)
@@ -242,9 +247,11 @@ with question_tab:
 
 with work_tab:
     from src import maintenance
-    from src.mcp_client import call
+    if not mcp_available:
+        st.warning(mcp_help)
+    elif asset:
+        from src.mcp_client import call
 
-    if asset:
         st.subheader(f"Historique · {asset}")
         if st.button("Consulter les interventions"):
             records = call("intervention_history", asset=asset)
