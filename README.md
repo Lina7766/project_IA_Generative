@@ -164,7 +164,8 @@ Les commandes **/question**, **/historique** et **/brouillon** répondent de man
 
 La commande `/question` retrouve la signification du voyant V2 orange et cite le tableau 1, page 1 du manuel de démonstration.
 
-![Réponse de MaintiDoc sur le voyant V2](docs/discord/discord-question.jpg)
+![Réponse de MaintiDoc sur le voyant V2](<img width="405" height="231" alt="Screenshot 2027-01-02 040111" src="https://github.com/user-attachments/assets/83ef85f2-4333-4cef-9c19-72ce1dfb2630" />
+
 
 La commande `/brouillon` renvoie un identifiant et laisse le brouillon en attente de validation humaine dans MaintiDoc.
 
