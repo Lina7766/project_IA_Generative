@@ -43,38 +43,40 @@ def load_store():
 models = load_models()
 store = load_store()
 
-st.title("🔧 MaintiDoc")
-st.caption("Assistant documentaire RAG multimodal pour la maintenance")
+st.title("Atelier de maintenance")
 
 with st.sidebar:
-    st.header("Configuration")
+    st.header(":material/handyman: MaintiDoc")
+    asset = st.text_input("Équipement", value="POMPE-DEMO", max_chars=80).strip()
+    manual_status = st.empty()
+    st.divider()
     adapted_search = st.toggle(
         "Recherche maintenance FR → EN (LoRA)", disabled=not QUERY_ADAPTER.is_file(),
         help="Utilise l’encodeur affiné pour rechercher des passages anglais avec une question en français.",
     )
-    st.markdown(
-        f"- Base vectorielle: **{store.mode}**\n"
-        "- Embeddings texte: **all-MiniLM-L6-v2**\n"
-        "- Embeddings images: **CLIP**\n"
-        f"- Génération: **Ollama / {OLLAMA_MODEL}**"
-    )
+    with st.expander("Configuration technique", icon=":material/settings:"):
+        st.markdown(
+            f"- Base vectorielle : **{store.mode}**\n"
+            "- Texte : **all-MiniLM-L6-v2**\n"
+            "- Images : **CLIP**\n"
+            f"- Génération : **Ollama / {OLLAMA_MODEL}**"
+        )
     st.divider()
-    st.markdown("### Statut")
-    st.info(
-        "MaintiDoc propose des réponses documentaires. "
-        "Il ne pilote aucun équipement."
-    )
+    st.caption("Aide documentaire. Toute création de ticket nécessite une validation humaine.")
 
-asset = st.sidebar.text_input("Équipement", value="POMPE-DEMO", max_chars=80).strip()
-upload_tab, question_tab, work_tab = st.tabs(["📄 Document", "💬 Question", "Interventions et tickets"])
+upload_tab, question_tab, work_tab = st.tabs(["Bibliothèque", "Assistant technique", "Interventions et tickets"])
 
 with upload_tab:
-    col1, col2 = st.columns([2, 1])
+    st.subheader("Choisir un manuel")
+    col1, col2 = st.columns([1, 1], border=True)
     with col1:
-        uploaded = st.file_uploader("Choisir un PDF technique", type=["pdf"])
+        st.markdown("#### Importer un document")
+        uploaded = st.file_uploader("Manuel ou procédure au format PDF", type=["pdf"])
     with col2:
-        use_default = st.button("Utiliser “Attention is all you need.pdf”")
-        use_demo = st.button("Utiliser le manuel POMPE-DEMO")
+        st.markdown("#### Manuels de démonstration")
+        st.image(str(ROOT / "demo" / "pupitre-demo.png"), width=270)
+        use_demo = st.button("Utiliser le manuel POMPE-DEMO", icon=":material/build:", disabled=bool(uploaded))
+        use_default = st.button("Utiliser “Attention is all you need.pdf”", icon=":material/article:", disabled=bool(uploaded))
 
     pdf_path = None
     if uploaded:
@@ -85,6 +87,8 @@ with upload_tab:
             st.error("Fichier PDF invalide.")
             st.stop()
         pdf_path = UPLOAD_DIR / filename
+        if st.session_state.get("upload_id") != uploaded.file_id:
+            st.session_state.update(upload_id=uploaded.file_id, index_ready=False, selected_pdf=filename)
         pdf_path.write_bytes(uploaded.getvalue())
     elif use_default or use_demo or st.session_state.get("use_default_pdf"):
         if use_demo or use_default:
@@ -99,7 +103,10 @@ with upload_tab:
                 st.session_state["selected_pdf"] = candidate.name
 
     if pdf_path:
-        st.success(f"PDF sélectionné: `{pdf_path.name}`")
+        ready = st.session_state.get("index_ready", False)
+        index_status = st.empty()
+        index_status.badge("Prêt à interroger" if ready else "Indexation requise", color="green" if ready else "orange")
+        st.caption(pdf_path.name)
         if st.button("Extraire, décrire et indexer", type="primary"):
             progress = st.progress(0, text="Extraction du PDF...")
             processor = PDFProcessor(IMAGE_DIR)
@@ -139,6 +146,8 @@ with upload_tab:
                 st.stop()
 
             st.session_state["index_ready"] = True
+            index_status.badge("Prêt à interroger", color="green")
+            st.session_state.pop("last_response", None)
             st.session_state["selected_pdf"] = pdf_path.name
             progress.progress(100, text="Indexation terminée")
             st.success(
@@ -154,9 +163,11 @@ with upload_tab:
                     with grid[index % 3]:
                         st.image(image["image_path"], caption=f"Page {image['page']}: {caption}")
 
+manual_status.caption("Manuel actif · " + (st.session_state.get("selected_pdf", "") if st.session_state.get("index_ready") else "Aucun"))
 with question_tab:
+    st.subheader("Interroger le manuel")
     if not st.session_state.get("index_ready"):
-        st.warning("Chargez puis indexez un PDF dans l’onglet Document.")
+        st.info("Sélectionnez un manuel dans la Bibliothèque, puis lancez son indexation.")
     else:
         st.caption(f"Index actif: `{st.session_state.get('selected_pdf', '')}`")
         question = st.text_input(
@@ -168,9 +179,12 @@ with question_tab:
             options=["Agent LangChain", "Manuel + historique + brouillon", "RAG direct"],
             default="Agent LangChain",
         )
-        language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
-        photo = st.file_uploader("Photo du panneau (facultatif)", type=["jpg", "jpeg", "png"])
-        if st.button("Poser la question", type="primary") and question.strip():
+        with st.expander("Photo et langue de réponse", icon=":material/attach_file:"):
+            language = st.selectbox("Langue de réponse", ["Français", "English", "Langue de la question"])
+            photo = st.file_uploader("Photo du panneau (facultatif)", type=["jpg", "jpeg", "png"])
+        context = (st.session_state["selected_pdf"], asset)
+        if st.button("Poser la question", type="primary", icon=":material/send:", disabled=not question.strip()):
+            asked = question
             with st.spinner("Recherche dans les textes, tableaux et images..."):
                 answer_language = {"Français": "français", "English": "anglais"}.get(language)
                 agent = MaintiDocAgent(store, models, st.session_state["selected_pdf"], answer_language,
@@ -191,14 +205,19 @@ with question_tab:
                     st.error(f"Connexion à Ollama impossible pour {OLLAMA_MODEL}. {exc}")
                     st.stop()
 
-            st.subheader("Réponse")
+            st.session_state["last_response"] = (context, asked, answer, retrieved)
+        saved = st.session_state.get("last_response")
+        if saved and saved[0] == context:
+            _, asked, answer, retrieved = saved
+            st.subheader("Dernière réponse")
+            st.caption(asked)
             st.markdown(answer)
             for item in retrieved.get("history", []):
                 st.write(f"{item['id']} · {item['date']} · {item['summary']}")
             for draft in retrieved.get("drafts", []):
                 st.info(f"Brouillon {draft['id']} disponible dans Interventions et tickets.")
 
-            st.subheader("Sources retrouvées")
+            st.subheader("Vérifier les sources")
             text_sources = retrieved["text"]
             image_sources = retrieved["images"]
             if text_sources:
@@ -239,7 +258,9 @@ with work_tab:
                 draft = call("prepare_ticket", asset=asset, summary=summary)
                 st.success(f"Brouillon enregistré : {draft['id']}")
         st.subheader("Validation humaine")
-        for draft in maintenance.pending(asset):
+        pending = maintenance.pending(asset)
+        st.caption(f"{len(pending)} brouillon(s) en attente")
+        for draft in pending:
             with st.form(draft["id"], clear_on_submit=True):
                 st.caption(f"{draft['asset']} · {draft['created']} UTC · {draft['id']}")
                 st.text(draft["summary"])
